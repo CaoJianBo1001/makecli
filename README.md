@@ -328,6 +328,17 @@ makecli entity --app TODO list Task --output json
 - `--output json` 列表模式输出 `data` 和 `pagination`，详情模式输出单个 `data` 对象
 - 列表模式支持 `--page` 和 `--size`，其中 `--page` 默认从 `1` 开始
 
+### 批量导入 Record
+
+```bash
+makecli record import --app crm --entity order --json orders.json
+makecli record import --app crm --entity order --data-json '[{"order_no":"A-001"},{"order_no":"A-002"}]'
+```
+
+`--json` 接收文件路径，`--data-json` 接收内联 JSON 数组，两个参数必须二选一。数组包含 1–100 个记录对象，同批记录属于同一实体，调用方需要该实体的 `data.record.bulkCreate` 权限。
+
+命令输出总数、已创建数和失败数，并按输入数组中的对象序号列出失败原因。全部创建成功退出 `0`，有任一失败或请求出错时退出 `1`。部分成功时，可以修正失败项后只提交这些记录。超时或回执不完整时，先核对已经创建的记录再决定重新提交哪些项。
+
 ### 应用变量与密钥
 
 默认从项目的 `apps/dsl/app.yaml` 读取应用身份；指定 `--app <appKey>` 时直接使用该 key，可在项目外执行。变量与密钥的 add/put/list/delete 均支持：

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 github.com/spf13/cobra
  * [OUTPUT]: 对外提供 newRecordCmd 函数
- * [POS]: cmd 模块的 record 命令组，挂载 create / get / update / delete / list / aggregate 子命令，--app（appKey）和 --entity（entityKey）参数为子命令继承
+ * [POS]: cmd 模块的 record 命令组，挂载 create / import / get / update / delete / list / aggregate 子命令，--app（appKey）和 --entity（entityKey）参数为子命令继承
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -19,6 +19,9 @@ func newRecordCmd() *cobra.Command {
 		Example: `  # create from a flat field map, then read it back
   makecli record create --app crm --entity order --json order.json
   makecli record get rec_001 --app crm --entity order
+
+  # import 1–100 records from a JSON array
+  makecli record import --app crm --entity order --json orders.json
 
   # list with a server-side CEL filter, newest first
   makecli record list --app crm --entity order --filter "status in ['todo','doing']" \
@@ -45,6 +48,7 @@ func newRecordCmd() *cobra.Command {
 	_ = cmd.MarkPersistentFlagRequired("entity")
 
 	cmd.AddCommand(newRecordCreateCmd())
+	cmd.AddCommand(newRecordImportCmd())
 	cmd.AddCommand(newRecordGetCmd())
 	cmd.AddCommand(newRecordUpdateCmd())
 	cmd.AddCommand(newRecordDeleteCmd())

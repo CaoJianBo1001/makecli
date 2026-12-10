@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 bytes、encoding/json、fmt，依赖同包 Client.do / Client.post 方法、writeStatusErr（非 200 翻译，含 409 唯一性冲突，收口于 client.go）
- * [OUTPUT]: 对外提供 DeleteRecordResult / SortField / ListRecordOpts / GroupField / AggregateField / AggregateOpts 类型、CreateRecord / GetRecord / UpdateRecord / UpdateRecordsBatch / DeleteRecords / ListRecords / AggregateRecords 方法（写方法违反唯一性约束时返回 UniqueConstraintError）
+ * [INPUT]: 依赖 bytes、encoding/json、errors、fmt、net/http、strings、internal/trace、Client.do / Client.post、writeStatusErr
+ * [OUTPUT]: 对外提供记录读写、批量创建回执与结果待确认错误、列表及聚合查询
  * [POS]: 已知 appKey 时通过 ForApp 副本携带 X-Make-App-Key；internal/api 的 Data Service 层，封装 Record CRUD 与聚合统计（/data/v1/aggregate，声明式 GROUP BY），与 client.go 的 Meta Service 层平级；ListRecords / AggregateRecords 共用 listPage 解码分页响应
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
@@ -10,10 +10,34 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/qfeius/makecli/internal/trace"
 )
 
 // ---------------------------------- 数据类型 ----------------------------------
+
+// ErrBulkCreateOutcomeUnknown 表示无法从本次调用确认哪些记录已提交。
+var ErrBulkCreateOutcomeUnknown = errors.New("批量创建结果待确认")
+
+// BulkCreateRecordsResult 包含已完成批次的统计和逐条回执。
+type BulkCreateRecordsResult struct {
+	Total        int
+	SuccessCount int
+	FailedCount  int
+	Items        []BulkCreateRecordItem
+}
+
+// BulkCreateRecordItem 用从零开始的索引对应请求中的记录。
+type BulkCreateRecordItem struct {
+	Index    int
+	Code     int
+	RecordID string
+	Message  string
+}
 
 // DeleteRecordResult 描述批量删除中单条记录的处理结果
 type DeleteRecordResult struct {
@@ -69,6 +93,142 @@ type AggregateOpts struct {
 }
 
 // ---------------------------------- Record 操作 ----------------------------------
+
+// BulkCreateRecords 同步提交一批记录，并检查回执是否与输入相符。
+func (c *Client) BulkCreateRecords(appKey, entityKey string, records []json.RawMessage) (BulkCreateRecordsResult, error) {
+	scoped, transport := c.bulkCreateClient(appKey)
+	request := map[string]any{"appKey": appKey, "entityKey": entityKey, "data": records}
+	const target = "MakeService.BulkCreateResource"
+	const path = "/data/v1/record"
+	if c.debug != nil {
+		_, _ = fmt.Fprintf(c.debug.w, "\n→ POST %s  %s  records=%d traceId=%s\n", path, target, len(records), trace.TraceID())
+	}
+	var response bulkCreateResponse
+	err := scoped.do(target, path, request, &response)
+	if c.debug != nil {
+		_, _ = fmt.Fprintf(c.debug.w, "← %d %s  code=%d\n", transport.status, http.StatusText(transport.status), response.Code)
+	}
+	return response.batch(transport.status, len(records), err)
+}
+
+type bulkCreateResponse struct {
+	Code    int             `json:"code"`
+	Message string          `json:"msg"`
+	Data    json.RawMessage `json:"data"`
+}
+
+func (response bulkCreateResponse) batch(status, requested int, requestErr error) (BulkCreateRecordsResult, error) {
+	if requestErr != nil && !errors.Is(requestErr, ErrAuthFailed) {
+		return BulkCreateRecordsResult{}, fmt.Errorf("%w: %w", ErrBulkCreateOutcomeUnknown, requestErr)
+	}
+	if response.allowsReceipt(status) {
+		if requestErr != nil {
+			return BulkCreateRecordsResult{}, requestErr
+		}
+		if response.Code == http.StatusOK && status < http.StatusBadRequest {
+			return decodeBulkCreateRecords(response.Data, requested)
+		}
+		if response.Code >= http.StatusBadRequest {
+			return BulkCreateRecordsResult{}, writeStatusErr(response.Code, response.Message, response.Data)
+		}
+	}
+	return BulkCreateRecordsResult{}, fmt.Errorf("%w: HTTP %d, 业务码 %d", ErrBulkCreateOutcomeUnknown, status, response.Code)
+}
+
+func (response bulkCreateResponse) allowsReceipt(status int) bool {
+	if status == http.StatusRequestTimeout || response.Code == http.StatusRequestTimeout {
+		return false
+	}
+	const statusClassSize = 100
+	const successClass = http.StatusOK / statusClassSize
+	const clientErrorClass = http.StatusBadRequest / statusClassSize
+	const serverErrorClass = http.StatusInternalServerError / statusClassSize
+	switch status / statusClassSize {
+	case successClass, clientErrorClass:
+		// Make 的明确拒绝可以使用自定义业务码。5xx 的提交结果待确认。
+		return response.Code/statusClassSize != serverErrorClass
+	default:
+		return false
+	}
+}
+
+type bulkCreateItemPayload struct {
+	Index    *int   `json:"index"`
+	Code     int    `json:"code"`
+	RecordID string `json:"recordID"`
+	Message  string `json:"msg"`
+}
+
+func decodeBulkCreateRecords(raw json.RawMessage, requested int) (BulkCreateRecordsResult, error) {
+	var response struct {
+		Total        int                     `json:"total"`
+		SuccessCount *int                    `json:"successCount"`
+		FailedCount  *int                    `json:"failedCount"`
+		Items        []bulkCreateItemPayload `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return BulkCreateRecordsResult{}, fmt.Errorf("%w: 解析批量回执: %w", ErrBulkCreateOutcomeUnknown, err)
+	}
+	if response.Total != requested || len(response.Items) != requested || response.SuccessCount == nil || response.FailedCount == nil {
+		return BulkCreateRecordsResult{}, fmt.Errorf("%w: 批量回执条数或统计缺失", ErrBulkCreateOutcomeUnknown)
+	}
+	items, succeeded, err := decodeBulkCreateItems(response.Items)
+	if err != nil {
+		return BulkCreateRecordsResult{}, err
+	}
+	failed := requested - succeeded
+	if *response.SuccessCount != succeeded || *response.FailedCount != failed {
+		return BulkCreateRecordsResult{}, fmt.Errorf("%w: 批量回执计数与逐条结果不一致", ErrBulkCreateOutcomeUnknown)
+	}
+	return BulkCreateRecordsResult{Total: requested, SuccessCount: succeeded, FailedCount: failed, Items: items}, nil
+}
+
+func decodeBulkCreateItems(payload []bulkCreateItemPayload) ([]BulkCreateRecordItem, int, error) {
+	items := make([]BulkCreateRecordItem, len(payload))
+	succeeded := 0
+	for position, item := range payload {
+		if item.Index == nil || *item.Index != position || item.Code <= 0 {
+			return nil, 0, fmt.Errorf("%w: 第 %d 条回执的索引或业务码无效", ErrBulkCreateOutcomeUnknown, position+1)
+		}
+		if item.Code == http.StatusOK && strings.TrimSpace(item.RecordID) == "" {
+			return nil, 0, fmt.Errorf("%w: 第 %d 条回执缺少记录 ID", ErrBulkCreateOutcomeUnknown, position+1)
+		}
+		if item.Code == http.StatusOK {
+			succeeded++
+		}
+		items[position] = BulkCreateRecordItem{Index: position, Code: item.Code, RecordID: item.RecordID, Message: item.Message}
+	}
+	return items, succeeded, nil
+}
+
+// bulkCreateTransport 观察本次 HTTP 状态，避免把网关错误误报为已完成批次。
+type bulkCreateTransport struct {
+	http.RoundTripper
+	status int
+}
+
+func (transport *bulkCreateTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := transport.RoundTripper.RoundTrip(request)
+	if response != nil {
+		transport.status = response.StatusCode
+	}
+	return response, err
+}
+
+func (c *Client) bulkCreateClient(appKey string) (*Client, *bulkCreateTransport) {
+	scoped := c.ForApp(appKey)
+	httpClient := *scoped.httpClient
+	activeTransport := httpClient.Transport
+	if activeTransport == nil {
+		activeTransport = http.DefaultTransport
+	}
+	transport := &bulkCreateTransport{RoundTripper: activeTransport}
+	httpClient.Transport = transport
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	scoped.httpClient = &httpClient
+	scoped.debug = nil
+	return scoped, transport
+}
 
 // CreateRecord 调用 MakeService.CreateResource 创建一条记录
 // 返回新创建记录的 recordID

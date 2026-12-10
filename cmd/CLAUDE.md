@@ -94,9 +94,11 @@
 - `relation_delete_test.go`: 覆盖 runRelationDelete 的单元测试（成功/无凭证/API错误/未知profile），用 httptest 隔离网络
 - `relation_list.go`: relation list 子命令，按 appKey 分页列出 relation（KEY/NAME/FROM/TO/VERSION，FROM/TO 显示 entityKey(cardinality)），位置参数为 relation key 时显示详情；复用 parseFilter
 - `relation_list_test.go`: 覆盖 runRelationList 的单元测试（列表/空列表/JSON列表/详情/JSON详情/过滤请求/无凭证/API错误/未知profile/非法页码/非法格式），用 httptest 隔离网络
-- `record.go`: record 命令组，挂载 create / get / update / delete / list / aggregate 子命令，Example 每个子命令一条示例（对齐 configure 组的父命令示例约定）；--app（appKey）和 --entity（entityKey）参数为子命令继承
+- `record.go`: record 命令组，挂载 create / import / get / update / delete / list / aggregate 子命令，Example 每个子命令一条示例（对齐 configure 组的父命令示例约定）；--app（appKey）和 --entity（entityKey）参数为子命令继承
 - `record_create.go`: record create 子命令，从 JSON 文件加载动态 KV 数据，调用 Data Service API 创建 Record，输出 recordID；loadRecordData 从 JSON 文件加载记录数据；支持 --app（继承）/ --entity（继承）/ --json（必选）/ --dry-run（经 api.WithDryRun 注入 X-Dry-Run 远端校验不落库，成功打印 would-be 行、不展示回滚事务 recordID）/ --profile
 - `record_create_test.go`: 覆盖 runRecordCreate 的单元测试（成功/无凭证/API错误/未知profile/非法JSON/文件不存在），用 httptest 隔离网络
+- `record_import.go`: 从 --json 文件路径或 --data-json 内联数组读取 1–100 个记录对象。两个参数必须二选一，复用同一解析逻辑保留数值精度并提交一次批量创建请求。文本输出汇总和失败对象序号，全部成功退出 0，其余退出 1。
+- `record_import_test.go`: 通过 Cobra 和 httptest 验证两种输入的互斥、非法输入零请求、请求体一致性与数值精度，以及部分或全部失败的回执和退出码。
 - `record_get.go`: record get 子命令，获取单条 Record 并按 key 排序逐行输出或 JSON 格式展示；支持 --app（继承）/ --entity（继承）/ --profile / --output
 - `record_get_test.go`: 覆盖 runRecordGet 的单元测试（成功/JSON输出/无凭证/API错误/未知profile/非法格式），用 httptest 隔离网络
 - `record_update.go`: record update 子命令，透明路由——1 个 recordID 走 /data/v1/record 单条更新，N 个走 /data/v1/field 批量更新；支持 --app（继承）/ --entity（继承）/ --json（必选）/ --profile
