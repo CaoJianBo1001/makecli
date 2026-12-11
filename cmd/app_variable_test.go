@@ -219,7 +219,7 @@ func TestAppVariableDelete(t *testing.T) {
 				}
 				return
 			}
-			if calls != 1 || !strings.Contains(out, "next deployment") {
+			if calls != 1 || !strings.Contains(out, "separate deployment operation") {
 				t.Fatalf("calls=%d, output=%s", calls, out)
 			}
 			if tc.output != outputTable {
@@ -398,7 +398,7 @@ func TestAppVariableWrite(t *testing.T) {
 				t.Fatalf("unexpected actions: %v", targets)
 			}
 			if tc.output == outputTable {
-				if !strings.Contains(out, "updated successfully") || !strings.Contains(out, "prod") || !strings.Contains(out, "next deployment") {
+				if !strings.Contains(out, "updated successfully") || !strings.Contains(out, "prod") || !strings.Contains(out, "separate deployment operation") {
 					t.Errorf("unexpected table output: %s", out)
 				}
 				return
@@ -407,7 +407,7 @@ func TestAppVariableWrite(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &receipt); err != nil {
 				t.Fatal(err)
 			}
-			if receipt.AppKey != "demo" || receipt.Key != tc.key || receipt.Scope != "runtime" || receipt.AppRole != role || receipt.Action != action || !strings.Contains(receipt.Message, "next deployment") {
+			if receipt.AppKey != "demo" || receipt.Key != tc.key || receipt.Scope != "runtime" || receipt.AppRole != role || receipt.Action != action || !strings.Contains(receipt.Message, "separate deployment operation") {
 				t.Errorf("unexpected JSON receipt: %+v", receipt)
 			}
 		})

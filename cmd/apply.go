@@ -36,7 +36,8 @@ func newApplyCmd() *cobra.Command {
 		Long: `Apply resources defined in YAML files or directories.
 Creates or updates App, Entity, and Relation resources. App properties.vars are
 saved as Beta runtime variables; requiredSecrets declares secret names in App
-metadata. Saving variables does not trigger a deployment or delete omitted keys.`,
+metadata. Applying runtime configuration is a separate deployment operation.
+Omitted variable keys are preserved.`,
 		Example: `  makecli apply -f app.yaml
   makecli apply -f ./configs/`,
 		Args:         cobra.NoArgs,
@@ -274,7 +275,7 @@ func applyApp(manifest ResourceManifest, client, variableClient *api.Client) (st
 		if _, err := saveAppVariable(variableClient, manifest.Key, key, vars[key]); err != nil {
 			return "", fmt.Errorf("properties.vars.%s: %w", key, err)
 		}
-		fmt.Printf("Variable '%s' saved (beta, runtime; applies on the next deployment)\n", key)
+		fmt.Printf("Variable '%s' saved (beta, runtime)\n", key)
 	}
 	return action, nil
 }

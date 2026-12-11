@@ -5,6 +5,8 @@
 
 ai-changes-app-build-logs.md: logs deploy 的 beta/prod、build/deploy/all、tail/timeout、游标跟随及真实环境验证记录
 
+ai-changes-make-delivery-guidance.md：代码推送、构建、部署及配置生效的判定和验收
+
 ai-changes-daemon-context-execution.md: daemon Execution 协议接入的收尾、工具历史和租户路由修复记录
 ai-changes-preflight-dockerignore.md: preflight D2 的关键构建输入检查、规则有效性及测试记录
 

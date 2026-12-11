@@ -55,7 +55,7 @@ func newAppSecretWriteCmd(verb, short, behavior string, write appVariableWriter)
 	var fromStdin bool
 	cmd := &cobra.Command{
 		Use: verb + " <KEY>", Short: short,
-		Long: "Save a runtime secret for --app, or the app in apps/dsl/app.yaml. Prompts for a masked value, or reads it with --from-stdin. " + behavior + " Variables cannot be overwritten. Changes apply on the next deployment.",
+		Long: "Save a runtime secret for --app, or the app in apps/dsl/app.yaml. Prompts for a masked value, or reads it with --from-stdin. " + behavior + " Variables cannot be overwritten. Applying configuration is a separate deployment operation.",
 		Args: cobra.ExactArgs(1), SilenceUsage: true,
 		Example: fmt.Sprintf(`  makecli app secret %[1]s OPENAI_API_KEY
   makecli app secret %[1]s OPENAI_API_KEY --app demo --appRole prod

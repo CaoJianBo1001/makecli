@@ -72,7 +72,7 @@ func newAppVariableWriteCmd(verb, short, behavior string, write appVariableWrite
 	cmd := &cobra.Command{
 		Use:          verb + " <KEY> <VALUE>",
 		Short:        short,
-		Long:         "Save a plain-text runtime variable for --app, or the app in apps/dsl/app.yaml. " + behavior + " Secrets cannot be overwritten. Changes apply on the next deployment. Empty values are supported.",
+		Long:         "Save a plain-text runtime variable for --app, or the app in apps/dsl/app.yaml. " + behavior + " Secrets cannot be overwritten. Empty values are supported. Applying configuration is a separate deployment operation.",
 		Args:         cobra.ExactArgs(2),
 		SilenceUsage: true,
 		Example: fmt.Sprintf(`  makecli app variable %[1]s BASE_URL https://api.example.com
@@ -241,7 +241,7 @@ func newAppConfigDeleteCmd(kind string, remove appConfigDeleter, confirm appConf
 	var yes bool
 	cmd := &cobra.Command{
 		Use: "delete <KEY>", Short: "Delete a runtime app " + strings.ToLower(kind),
-		Long: "Delete a runtime " + strings.ToLower(kind) + " for --app, or the app in apps/dsl/app.yaml. Requires typing the key to confirm, or --yes. The change applies on the next deployment.",
+		Long: "Delete a runtime " + strings.ToLower(kind) + " for --app, or the app in apps/dsl/app.yaml. Requires typing the key to confirm, or --yes. Applying configuration is a separate deployment operation.",
 		Args: cobra.ExactArgs(1), SilenceUsage: true,
 		Example: fmt.Sprintf(`  makecli app %[1]s delete CONFIG_KEY
   makecli app %[1]s delete CONFIG_KEY --app demo --appRole prod --yes`, strings.ToLower(kind)),
@@ -274,7 +274,7 @@ func runAppConfigDelete(key string, o appVariableOptions, skipConfirm bool, kind
 }
 
 func writeAppConfigReceipt(kind, appKey, key, action, appRole, output string) error {
-	message := "Configuration saved; applies on the next deployment."
+	message := "Configuration saved. Applying it is a separate deployment operation."
 	receipt := appVariableReceipt{AppKey: appKey, Key: key, Scope: appVariableScope, AppRole: appRole, Action: action, Message: message}
 	if output == outputJSON {
 		return writeJSON(receipt)

@@ -60,7 +60,11 @@ App and commit default to apps/dsl/app.yaml and Git HEAD.
 until the stage completes or --timeout expires.
 With --stage all --tail 0 --follow, the build cursor is saved before deployment
 history is scanned. Each stream has its own initial snapshot; later reads use
-the saved cursors, including when switching from build to deployment.`,
+the saved cursors, including when switching from build to deployment.
+
+An exit 0 confirms that the requested logs were read. The completed field
+describes the selected log stage. To confirm Beta Ready for the same commit,
+check makecli app info <appKey> --output json with the same context and profile.`,
 		Example: `  makecli logs deploy
   makecli logs deploy --appRole prod --commit-sha <fullSHA>
   makecli logs deploy --stage all -f --timeout 3m --tail 100

@@ -3,7 +3,7 @@
  * [OUTPUT]: 对外提供 BuildTask、终态常量及判定方法、GetBuildTask、GetBuildTaskContext 与固定 ID 查询 GetBuildTaskByIDContext
  * [POS]: internal/api 的构建服务（make-build-service）查询层：按 commitSha + environment 精确查询构建任务详情
  *        （POST /build/v1/build + X-Make-Target: MakeService.GetResource，网关前缀 /api/make 由 cmd 层补齐），
- *        供 `app deploy --status` 用本地 HEAD sha 反查部署进度
+ *        供 `app deploy --status` 查询当前 HEAD 的构建任务，并供 deploy --wait 跟踪已推送的提交。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 

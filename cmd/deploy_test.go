@@ -37,7 +37,7 @@ type pushCall struct {
 func (p *pushCall) install(t *testing.T) {
 	t.Helper()
 	old := gitPushFunc
-	gitPushFunc = func(_ *git.Repository, cloneURL, token string, force bool) error {
+	gitPushFunc = func(_ *git.Repository, _ *plumbing.Reference, cloneURL, token string, force bool) error {
 		p.called = true
 		p.cloneURL, p.token, p.force = cloneURL, token, force
 		return p.err
@@ -152,7 +152,7 @@ func TestRunDeploy(t *testing.T) {
 		p := setupDeployEnv(t)
 
 		out := captureStdout(t, func() {
-			if err := runDeploy(false); err != nil {
+			if _, err := runDeploy(false); err != nil {
 				t.Errorf("runDeploy: %v", err)
 			}
 		})
@@ -166,7 +166,7 @@ func TestRunDeploy(t *testing.T) {
 		if p.token == "" {
 			t.Error("token should not be empty")
 		}
-		if !strings.Contains(out, "Deployed 'myapp' to beta") {
+		if !strings.Contains(out, "Push completed for 'myapp' to beta") {
 			t.Errorf("output missing success line: %q", out)
 		}
 	})
@@ -175,7 +175,7 @@ func TestRunDeploy(t *testing.T) {
 		p := setupDeployEnv(t)
 
 		_ = captureStdout(t, func() {
-			if err := runDeploy(true); err != nil {
+			if _, err := runDeploy(true); err != nil {
 				t.Errorf("runDeploy: %v", err)
 			}
 		})
@@ -197,7 +197,7 @@ func TestRunDeploy(t *testing.T) {
 		p.install(t)
 
 		out := captureStdout(t, func() {
-			if err := runDeploy(false); err != nil {
+			if _, err := runDeploy(false); err != nil {
 				t.Errorf("runDeploy: %v", err)
 			}
 		})
@@ -205,7 +205,7 @@ func TestRunDeploy(t *testing.T) {
 		if !p.called {
 			t.Error("expected push to be called")
 		}
-		if !strings.Contains(out, "Deployed 'fromdsl' to beta") {
+		if !strings.Contains(out, "Push completed for 'fromdsl' to beta") {
 			t.Errorf("expected app key from app.yaml in output, got: %q", out)
 		}
 	})
@@ -213,7 +213,7 @@ func TestRunDeploy(t *testing.T) {
 	t.Run("fails when app.yaml missing", func(t *testing.T) {
 		chdir(t, t.TempDir()) // 干净目录，无 apps/dsl/app.yaml
 
-		if err := runDeploy(false); err == nil {
+		if _, err := runDeploy(false); err == nil {
 			t.Fatal("expected error when app.yaml is missing")
 		}
 	})
@@ -221,7 +221,7 @@ func TestRunDeploy(t *testing.T) {
 	t.Run("fails when app.yaml has invalid key", func(t *testing.T) {
 		enterAppDir(t, "_bad") // 下划线开头，validResourceKey 拒绝
 
-		if err := runDeploy(false); err == nil {
+		if _, err := runDeploy(false); err == nil {
 			t.Fatal("expected error for invalid key in app.yaml")
 		}
 	})
@@ -234,7 +234,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		err := runDeploy(false)
+		_, err := runDeploy(false)
 		if err == nil {
 			t.Fatal("expected error when no git repository")
 		}
@@ -257,7 +257,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		err := runDeploy(false)
+		_, err := runDeploy(false)
 		if err == nil {
 			t.Fatal("expected error when nothing committed")
 		}
@@ -279,7 +279,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		err := runDeploy(false)
+		_, err := runDeploy(false)
 		if err == nil {
 			t.Fatal("expected error when working tree is dirty")
 		}
@@ -298,7 +298,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		if err := runDeploy(false); err == nil {
+		if _, err := runDeploy(false); err == nil {
 			t.Fatal("expected error for missing credentials")
 		}
 		if p.called {
@@ -318,7 +318,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		err := runDeploy(false)
+		_, err := runDeploy(false)
 		if err == nil {
 			t.Fatal("expected error when app is not registered")
 		}
@@ -342,7 +342,7 @@ func TestRunDeploy(t *testing.T) {
 		p := &pushCall{}
 		p.install(t)
 
-		err := runDeploy(false)
+		_, err := runDeploy(false)
 		if err == nil {
 			t.Fatal("expected error when registration check fails")
 		}
@@ -365,7 +365,7 @@ func TestRunDeploy(t *testing.T) {
 		t.Setenv(EnvRepoServerURL, srv.URL)
 		(&pushCall{}).install(t)
 
-		if err := runDeploy(false); err == nil {
+		if _, err := runDeploy(false); err == nil {
 			t.Fatal("expected error on API failure")
 		}
 	})
@@ -381,7 +381,7 @@ func TestRunDeploy(t *testing.T) {
 		t.Setenv(EnvRepoServerURL, srv.URL)
 		(&pushCall{}).install(t)
 
-		if err := runDeploy(false); err == nil {
+		if _, err := runDeploy(false); err == nil {
 			t.Fatal("expected error when clone url missing")
 		}
 	})
@@ -391,7 +391,7 @@ func TestRunDeploy(t *testing.T) {
 		p.err = errors.New("push rejected")
 
 		var err error
-		_ = captureStdout(t, func() { err = runDeploy(false) })
+		_ = captureStdout(t, func() { _, err = runDeploy(false) })
 		if err == nil {
 			t.Fatal("expected push error to propagate")
 		}
@@ -414,12 +414,21 @@ func TestDeployTargetsBeta(t *testing.T) {
 	if p.cloneURL != "https://repo.example/org/myapp_beta_.git" {
 		t.Errorf("deploy target = %q, want the beta pair app repo", p.cloneURL)
 	}
-	if !strings.Contains(out, "Deployed 'myapp' to beta") {
+	if !strings.Contains(out, "Push completed for 'myapp' to beta") {
 		t.Errorf("output should confirm beta deploy, got: %q", out)
 	}
 }
 
 // ---------------------------------- pushCurrentHead 真实 go-git（本地裸仓库做 remote） ----------------------------------
+
+// pushCurrentHead pushes the fixture's latest commit to its local bare remote.
+func pushCurrentHead(repo *git.Repository, cloneURL, token string, force bool) error {
+	head, err := repo.Head()
+	if err != nil {
+		return err
+	}
+	return pushHead(repo, head, cloneURL, token, force)
+}
 
 func TestPushCurrentHead(t *testing.T) {
 	t.Run("pushes committed HEAD to main branch", func(t *testing.T) {
@@ -695,7 +704,7 @@ func stubPollInterval(t *testing.T) {
 // taskSnap 构造一份最小构建任务快照（--wait 轮询序列的单帧）。
 func taskSnap(sha, status, phase string) map[string]any {
 	return map[string]any{
-		"id": 654, "appKey": "myapp", "environment": "preview",
+		"id": 654, "orgId": 87, "appKey": "myapp", "environment": "preview",
 		"commitSha": sha, "status": status, "phase": phase,
 	}
 }
@@ -723,9 +732,9 @@ func newBuildSeqMeta(t *testing.T, seq ...map[string]any) (*httptest.Server, *in
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 200, "msg": "success",
 				"data": map[string]any{
-					"appKey":     "myapp",
-					"preview":    map[string]any{"status": "Ready", "url": previewURLFixture},
-					"production": map[string]any{"status": "Ready", "url": productionURLFixture},
+					"appKey": "myapp", "tenantID": "87",
+					"preview":    map[string]any{"status": "Ready", "url": previewURLFixture, "commitSha": seq[len(seq)-1]["commitSha"]},
+					"production": map[string]any{"status": "Ready", "url": productionURLFixture, "commitSha": seq[len(seq)-1]["commitSha"]},
 				},
 			})
 		default:
@@ -901,8 +910,10 @@ func TestRunDeployStatusWait(t *testing.T) {
 		if !errors.Is(err, errWaitTimeout) {
 			t.Fatalf("expected errWaitTimeout, got %v", err)
 		}
-		if !strings.Contains(err.Error(), "--status") {
-			t.Errorf("timeout error should guide to --status, got: %v", err)
+		for _, want := range []string{sha, "HEAD", "--status", "--commit-sha"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("timeout error should identify the original commit and resume path, missing %q in %v", want, err)
+			}
 		}
 	})
 
@@ -994,7 +1005,7 @@ func TestDeployAutoOutputWithoutStatusFallsBackToTable(t *testing.T) {
 	}
 }
 
-// TestDeployWaitAfterPush 走真实 cobra：--wait 先推送、后阻塞至终态——一次调用 = 一个部署结果。
+// TestDeployWaitAfterPush 走真实 cobra：--wait 先推送、后阻塞至终态——输出推送回执和构建结果。
 func TestDeployWaitAfterPush(t *testing.T) {
 	p := setupDeployEnv(t)
 	stubPollInterval(t)
@@ -1017,7 +1028,7 @@ func TestDeployWaitAfterPush(t *testing.T) {
 	if !p.called {
 		t.Error("--wait must still push first")
 	}
-	for _, want := range []string{"Deployed 'myapp' to beta", "Waiting for build", "SUCCESS / DEPLOY", "Status:"} {
+	for _, want := range []string{"Push completed for 'myapp' to beta", "Waiting for build", "SUCCESS / DEPLOY", "Status:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q, got: %q", want, out)
 		}
@@ -1186,7 +1197,7 @@ func TestDeployTargetsHostingApp(t *testing.T) {
 			t.Setenv(EnvRepoServerURL, newCapturingRepoServer(t, &repoKey).URL)
 
 			var err error
-			_ = captureStdout(t, func() { err = runDeploy(false) })
+			_ = captureStdout(t, func() { _, err = runDeploy(false) })
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}

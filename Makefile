@@ -16,6 +16,7 @@ sync:
 	git submodule update --init --recursive
 
 build: sync
+	go test . -run '^TestEmbeddedMakeDeliveryGuidance$$' -count=1
 	mkdir -p bin
 	go build -ldflags "$(LDFLAGS)" -o bin/makecli .
 

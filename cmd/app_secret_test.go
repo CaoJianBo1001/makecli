@@ -323,7 +323,7 @@ func TestAppSecretDelete(t *testing.T) {
 				}
 				return
 			}
-			if calls != 1 || !strings.Contains(out, "next deployment") {
+			if calls != 1 || !strings.Contains(out, "separate deployment operation") {
 				t.Fatalf("calls=%d, stdout=%q", calls, out)
 			}
 			if tc.output != outputTable {
